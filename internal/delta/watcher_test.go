@@ -3,7 +3,9 @@ package delta
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -366,4 +368,147 @@ func TestWatcherOrphansMediaAnchorsOnContentChange(t *testing.T) {
 			t.Errorf("thread %s = %q, want orphaned", id, th.AnchorStatus)
 		}
 	}
+}
+
+// anchorAt builds a line anchor on content, the way the server does at
+// thread creation.
+func anchorAt(content string, line int) store.LineAnchor {
+	before, after := ExtractContext(SplitLines([]byte(content)), line, line, ContextLines)
+	return store.LineAnchor{StartLine: line, EndLine: line, ContextBefore: before, ContextAfter: after}
+}
+
+// watch runs a watcher over dir until the test ends, returning once its
+// watches are registered.
+func watch(t *testing.T, dir string, st watchStore) {
+	t.Helper()
+	w, err := New(dir, "repo1", store.ConnectorGit, st)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan struct{})
+	done := make(chan error, 1)
+	go func() { done <- w.Run(ctx, ready) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	select {
+	case <-ready:
+	case <-time.After(3 * time.Second):
+		t.Fatal("watcher did not become ready in time")
+	}
+}
+
+// settle waits out the debounce window so every pending change has been
+// processed, including ones that must turn out to be no-ops.
+func settle() { time.Sleep(debounceDelay + 350*time.Millisecond) }
+
+func wantAnchor(t *testing.T, th *store.Thread, line int) {
+	t.Helper()
+	if th.AnchorStatus != store.AnchorActive {
+		t.Errorf("status = %q, want active", th.AnchorStatus)
+	}
+	var got int
+	switch a := th.Anchor.(type) {
+	case store.LineAnchor:
+		got = a.StartLine
+	case store.CellAnchor:
+		got = a.StartLine
+	}
+	if got != line {
+		t.Errorf("anchor on line %d, want %d", got, line)
+	}
+}
+
+// TestWatcherFollowsGitCheckouts drives the watcher with a real git: git
+// updates a file by unlinking and recreating it, which must read as an
+// edit, not a deletion. Switching back restores the exact content the
+// threads were anchored to, so their anchors must come back too.
+func TestWatcherFollowsGitCheckouts(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const text = "one\ntwo\nthree\nanchor\nfive\nsix\nseven\n"
+
+	git("init", "-q", "-b", "main")
+	write("a.txt", text)
+	write("prices.csv", csvOriginal)
+	write("doomed.txt", text)
+	git("add", ".")
+	git("commit", "-q", "-m", "base")
+	git("checkout", "-q", "-b", "feature")
+	write("a.txt", "zero\n"+text)
+	write("prices.csv", strings.Replace(csvOriginal, "1,apple", "0,zero,0,0\n1,apple", 1))
+	git("rm", "-q", "doomed.txt")
+	git("commit", "-q", "-a", "-m", "shift everything down a line")
+	git("checkout", "-q", "main")
+
+	fs := newFakeStore()
+	line := &store.Thread{ID: "line", FileSnapshotID: "a", AnchorStatus: store.AnchorActive, Anchor: anchorAt(text, 4)}
+	cell := &store.Thread{ID: "cell", FileSnapshotID: "csv", AnchorStatus: store.AnchorActive, Anchor: cellAt(csvOriginal, 3, 3)}
+	doomed := &store.Thread{ID: "doomed", FileSnapshotID: "d", AnchorStatus: store.AnchorActive, Anchor: anchorAt(text, 4)}
+	fs.addSnapshot(&store.FileSnapshot{ID: "a", RepoID: "repo1", Path: "a.txt", ContentHash: contentHash([]byte(text))})
+	fs.addSnapshot(&store.FileSnapshot{ID: "csv", RepoID: "repo1", Path: "prices.csv", ContentHash: contentHash([]byte(csvOriginal))})
+	fs.addSnapshot(&store.FileSnapshot{ID: "d", RepoID: "repo1", Path: "doomed.txt", ContentHash: contentHash([]byte(text))})
+	for _, th := range []*store.Thread{line, cell, doomed} {
+		fs.addThread(th)
+	}
+	watch(t, dir, fs)
+
+	git("checkout", "-q", "feature")
+	settle()
+	wantAnchor(t, line, 5)
+	wantAnchor(t, cell, 4)
+	if doomed.AnchorStatus != store.AnchorOrphaned {
+		t.Errorf("thread on a file the branch deletes = %q, want orphaned", doomed.AnchorStatus)
+	}
+
+	git("checkout", "-q", "main")
+	settle()
+	wantAnchor(t, line, 4)
+	wantAnchor(t, cell, 3)
+
+	git("merge", "-q", "--ff-only", "feature")
+	settle()
+	wantAnchor(t, line, 5)
+	wantAnchor(t, cell, 4)
+}
+
+// TestWatcherKeepsAnchorWhenContentUnchanged: a rewrite with identical
+// content must not touch the anchor, even where the surrounding lines
+// repeat and a fresh match would settle on an earlier copy.
+func TestWatcherKeepsAnchorWhenContentUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	text := strings.Repeat("a\nb\nc\nanchor\nd\ne\nf\n", 2)
+	path := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fs := newFakeStore()
+	th := &store.Thread{ID: "t1", FileSnapshotID: "s1", AnchorStatus: store.AnchorActive, Anchor: anchorAt(text, 11)}
+	fs.addSnapshot(&store.FileSnapshot{ID: "s1", RepoID: "repo1", Path: "a.txt", ContentHash: contentHash([]byte(text))})
+	fs.addThread(th)
+	watch(t, dir, fs)
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	wantAnchor(t, th, 11)
 }

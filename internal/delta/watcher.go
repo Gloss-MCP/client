@@ -26,8 +26,9 @@ type watchStore interface {
 	GetFileSnapshot(ctx context.Context, id string) (*store.FileSnapshot, error)
 }
 
-// debounceDelay is how long the watcher waits after the last write event
-// before processing a file change — editors burst writes, so we coalesce.
+// debounceDelay is how long the watcher waits after the last event for a
+// path before processing the change — editors burst writes, and git
+// unlinks and recreates the files it updates, so we coalesce.
 const debounceDelay = 150 * time.Millisecond
 
 // Watcher monitors the repo for file changes and remaps or orphans
@@ -150,8 +151,11 @@ func (w *Watcher) handleEvent(ctx context.Context, event fsnotify.Event) {
 
 	switch {
 	case event.Has(fsnotify.Remove) || event.Has(fsnotify.Rename):
-		// Immediate orphan — no debounce needed since the file is gone.
-		go w.orphanFile(ctx, relSlash)
+		// Not necessarily a deletion: git, and editors that save
+		// atomically, replace a file by unlinking and recreating it.
+		// Debounce like any other change; remapFile orphans the threads
+		// if the file is still gone once things settle.
+		w.debounce(ctx, relSlash)
 
 	case event.Has(fsnotify.Write) || event.Has(fsnotify.Create):
 		if statErr != nil || info.IsDir() {
@@ -203,10 +207,12 @@ func (w *Watcher) remapFile(ctx context.Context, relPath string) {
 	})
 
 	for _, t := range threads {
-		// Skip if the file content matches the snapshot this thread was
-		// anchored to — nothing has changed.
+		// unchanged means the file is exactly as it was when this thread
+		// was anchored. The anchor may have moved since -- a branch
+		// switched to and back again -- so skip only if it still fits.
 		snap, err := w.st.GetFileSnapshot(ctx, t.FileSnapshotID)
-		if err == nil && snap.ContentHash == newHash {
+		unchanged := err == nil && snap.ContentHash == newHash
+		if unchanged && fitsInPlace(t.Anchor, content, newLines) {
 			continue
 		}
 		var gitSHA string
@@ -231,8 +237,26 @@ func (w *Watcher) remapFile(ctx context.Context, relPath string) {
 			_, _ = w.st.UpdateThreadAnchor(ctx, t.ID, remapped)
 			continue
 		}
+		if unchanged {
+			// Never orphan a thread on the content it was written against.
+			continue
+		}
 		// Could not remap — orphan.
 		_, _ = w.st.SetAnchorStatus(ctx, t.ID, store.AnchorOrphaned)
+	}
+}
+
+// fitsInPlace reports whether anchor's stored context matches content
+// exactly where the anchor already points. Media anchors carry no context
+// and never move, so they always fit.
+func fitsInPlace(anchor store.Anchor, content []byte, lines []string) bool {
+	switch a := anchor.(type) {
+	case store.LineAnchor:
+		return contextMatchesAt(a, lines)
+	case store.CellAnchor:
+		return contextMatchesAt(cellLines(a), lines) && HeaderFor(content, a.Col) == a.Header
+	default:
+		return true
 	}
 }
 
