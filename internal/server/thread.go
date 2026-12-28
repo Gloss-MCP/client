@@ -7,12 +7,10 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/gloss-mcp/client/internal/connector"
 	"github.com/gloss-mcp/client/internal/delta"
 	"github.com/gloss-mcp/client/internal/plugins"
 	"github.com/gloss-mcp/client/internal/store"
@@ -87,7 +85,7 @@ func (s *Server) handleSessionBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	paths, err := connector.ListFiles(s.cfg.Root, s.cfg.ConnectorType)
+	paths, err := s.cfg.Workspace.Files()
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -147,7 +145,7 @@ func (s *Server) handleSessionBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := sessionPageData{
-		RepoName:        s.cfg.RepoName,
+		RepoName:        s.cfg.Workspace.Repo.Name,
 		Tree:            buildTree(paths),
 		Sessions:        s.listSessions(ctx),
 		ActiveSessionID: sessionID,
@@ -259,7 +257,7 @@ func (s *Server) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 	if !s.requireTracked(w, r, path) {
 		return
 	}
-	content, err := os.ReadFile(filepath.Join(s.cfg.Root, filepath.FromSlash(path)))
+	content, err := os.ReadFile(s.cfg.Workspace.Abs(path))
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -365,7 +363,7 @@ func (s *Server) createMediaThread(w http.ResponseWriter, r *http.Request, sessi
 	if !s.requireTracked(w, r, path) {
 		return
 	}
-	content, err := os.ReadFile(filepath.Join(s.cfg.Root, filepath.FromSlash(path)))
+	content, err := os.ReadFile(s.cfg.Workspace.Abs(path))
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -379,7 +377,7 @@ func (s *Server) createMediaThread(w http.ResponseWriter, r *http.Request, sessi
 // the root unvalidated otherwise, so "../" or an ignored file would be
 // read from disk.
 func (s *Server) requireTracked(w http.ResponseWriter, r *http.Request, path string) bool {
-	paths, err := connector.ListFiles(s.cfg.Root, s.cfg.ConnectorType)
+	paths, err := s.cfg.Workspace.Files()
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return false
@@ -398,9 +396,9 @@ func (s *Server) requireTracked(w http.ResponseWriter, r *http.Request, path str
 func (s *Server) resolveFileSnapshot(ctx context.Context, path string, content []byte) (*store.FileSnapshot, error) {
 	sum := sha256.Sum256(content)
 	hash := hex.EncodeToString(sum[:])
-	snap, err := s.cfg.Store.FindFileSnapshot(ctx, s.cfg.RepoID, path, hash)
+	snap, err := s.cfg.Store.FindFileSnapshot(ctx, s.cfg.Workspace.Repo.ID, path, hash)
 	if errors.Is(err, store.ErrNotFound) {
-		return s.cfg.Store.CreateFileSnapshot(ctx, s.cfg.RepoID, path, hash, "")
+		return s.cfg.Store.CreateFileSnapshot(ctx, s.cfg.Workspace.Repo.ID, path, hash, "")
 	}
 	return snap, err
 }

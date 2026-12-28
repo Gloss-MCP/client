@@ -12,6 +12,7 @@ import (
 
 	"github.com/gloss-mcp/client/internal/connector"
 	"github.com/gloss-mcp/client/internal/plugins"
+	"github.com/gloss-mcp/client/internal/source"
 	"github.com/gloss-mcp/client/internal/store"
 )
 
@@ -52,13 +53,10 @@ func testServer(t *testing.T) (*Server, string) {
 	}
 
 	srv := New(Config{
-		Root:          root,
-		RepoName:      repo.Name,
-		RepoID:        repo.ID,
-		ConnectorType: store.ConnectorLocal,
-		Registry:      plugins.NewRegistry(plugins.NewPlaintext()),
-		Store:         st,
-		Author:        testAuthor,
+		Workspace: source.Workspace{Repo: repo, Root: root},
+		Registry:  plugins.NewRegistry(plugins.NewPlaintext()),
+		Store:     st,
+		Author:    testAuthor,
 	})
 	return srv, root
 }

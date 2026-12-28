@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -117,7 +116,7 @@ func handleCreateThread(ctx context.Context, req *mcp.CallToolRequest, cfg Confi
 		return toolErr(err)
 	}
 
-	content, err := os.ReadFile(filepath.Join(cfg.Root, filepath.FromSlash(p.FilePath)))
+	content, err := os.ReadFile(cfg.Workspace.Abs(p.FilePath))
 	if err != nil {
 		return nil, nil, fmt.Errorf("read file %s: %w", p.FilePath, err)
 	}
@@ -250,9 +249,9 @@ func validated(a store.Anchor) (store.Anchor, error) {
 func resolveSnapshot(ctx context.Context, cfg Config, path string, content []byte) (*store.FileSnapshot, error) {
 	sum := sha256.Sum256(content)
 	hash := hex.EncodeToString(sum[:])
-	snap, err := cfg.Store.FindFileSnapshot(ctx, cfg.RepoID, path, hash)
+	snap, err := cfg.Store.FindFileSnapshot(ctx, cfg.Workspace.Repo.ID, path, hash)
 	if errors.Is(err, store.ErrNotFound) {
-		return cfg.Store.CreateFileSnapshot(ctx, cfg.RepoID, path, hash, "")
+		return cfg.Store.CreateFileSnapshot(ctx, cfg.Workspace.Repo.ID, path, hash, "")
 	}
 	return snap, err
 }

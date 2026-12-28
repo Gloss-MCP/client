@@ -50,7 +50,7 @@ func TestCreateSessionRequiresName(t *testing.T) {
 func TestUpdateSessionRenamesAndChangesStatus(t *testing.T) {
 	srv, _ := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.RepoID, "old name", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "old name", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestUpdateSessionRenamesAndChangesStatus(t *testing.T) {
 func TestDeleteSessionRemovesItAndItsThreads(t *testing.T) {
 	srv, root := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.RepoID, "doomed", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "doomed", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,10 +112,10 @@ func TestDeleteSessionRemovesItAndItsThreads(t *testing.T) {
 func TestSessionSwitcherListsSessionsOnPlainBrowse(t *testing.T) {
 	srv, _ := testServer(t)
 	ctx := context.Background()
-	if _, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.RepoID, "session one", "", testAuthor); err != nil {
+	if _, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "session one", "", testAuthor); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.RepoID, "session two", "", testAuthor); err != nil {
+	if _, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "session two", "", testAuthor); err != nil {
 		t.Fatal(err)
 	}
 

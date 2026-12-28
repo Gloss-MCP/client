@@ -15,7 +15,7 @@ func (s *Server) listSessions(ctx context.Context) []*store.Session {
 	if s.cfg.Store == nil {
 		return nil
 	}
-	sessions, err := s.cfg.Store.ListSessions(ctx, s.cfg.RepoID, "")
+	sessions, err := s.cfg.Store.ListSessions(ctx, s.cfg.Workspace.Repo.ID, "")
 	if err != nil {
 		return nil
 	}
@@ -34,7 +34,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess, err := s.cfg.Store.CreateSession(r.Context(), s.cfg.RepoID, name, r.FormValue("description"), s.cfg.Author)
+	sess, err := s.cfg.Store.CreateSession(r.Context(), s.cfg.Workspace.Repo.ID, name, r.FormValue("description"), s.cfg.Author)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

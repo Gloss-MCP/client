@@ -3,9 +3,7 @@ package server
 import (
 	"net/http"
 	"os"
-	"path/filepath"
 
-	"github.com/gloss-mcp/client/internal/connector"
 	"github.com/gloss-mcp/client/internal/plugins"
 )
 
@@ -27,7 +25,7 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	paths, err := connector.ListFiles(s.cfg.Root, s.cfg.ConnectorType)
+	paths, err := s.cfg.Workspace.Files()
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -37,7 +35,7 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, err := os.Open(filepath.Join(s.cfg.Root, filepath.FromSlash(path)))
+	f, err := os.Open(s.cfg.Workspace.Abs(path))
 	if err != nil {
 		http.NotFound(w, r)
 		return

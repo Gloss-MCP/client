@@ -12,16 +12,14 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gloss-mcp/client/internal/connector"
+	"github.com/gloss-mcp/client/internal/source"
 	"github.com/gloss-mcp/client/internal/store"
 )
 
 // Config configures the MCP handler.
 type Config struct {
-	Store         *store.Store
-	RepoID        string
-	Root          string // absolute path to the served directory
-	ConnectorType store.ConnectorType
+	Store     *store.Store
+	Workspace source.Workspace // the content being served
 }
 
 // NewHandler builds and registers all Gloss MCP tools, then returns an
@@ -77,9 +75,9 @@ func toolErr(err error) (*mcp.CallToolResult, any, error) {
 	return res, nil, nil
 }
 
-// listTrackedFiles returns the sorted tracked-file slice for the root.
+// listTrackedFiles returns the sorted tracked-file slice for the workspace.
 func listTrackedFiles(cfg Config) ([]string, error) {
-	paths, err := connector.ListFiles(cfg.Root, cfg.ConnectorType)
+	paths, err := cfg.Workspace.Files()
 	if err != nil {
 		return nil, fmt.Errorf("mcp: list files: %w", err)
 	}

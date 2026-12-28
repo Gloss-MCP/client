@@ -11,6 +11,7 @@ import (
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	glossmcp "github.com/gloss-mcp/client/internal/mcp"
+	"github.com/gloss-mcp/client/internal/source"
 	"github.com/gloss-mcp/client/internal/store"
 )
 
@@ -38,10 +39,8 @@ func newTestEnv(t *testing.T) (session *sdkmcp.ClientSession, st *store.Store, r
 	}
 
 	handler := glossmcp.NewHandler(glossmcp.Config{
-		Store:         st,
-		RepoID:        repo.ID,
-		Root:          root,
-		ConnectorType: store.ConnectorLocal,
+		Store:     st,
+		Workspace: source.Workspace{Repo: repo, Root: root},
 	})
 
 	srv := httptest.NewServer(handler)
