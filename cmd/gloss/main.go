@@ -15,11 +15,11 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/gloss-mcp/client/internal/connector"
 	"github.com/gloss-mcp/client/internal/delta"
 	"github.com/gloss-mcp/client/internal/harness"
 	"github.com/gloss-mcp/client/internal/plugins"
 	"github.com/gloss-mcp/client/internal/server"
+	"github.com/gloss-mcp/client/internal/source"
 	"github.com/gloss-mcp/client/internal/store"
 )
 
@@ -89,35 +89,34 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	st, repo, result, err := openStoreAndSnapshot(abs)
+	st, err := openStore(abs)
 	if err != nil {
 		fmt.Fprintf(stderr, "gloss: %v\n", err)
 		return 1
 	}
 	defer func() { _ = st.Close() }()
 
+	src := source.NewLocal(abs)
+	ws, result, err := src.Open(ctx, st)
+	if err != nil {
+		fmt.Fprintf(stderr, "gloss: %v\n", err)
+		return 1
+	}
+
 	fmt.Fprintf(stderr, "gloss: indexed %d files (%d new, %d reused, %d skipped) in %s\n",
 		result.Files, result.Created, result.Reused, result.Skipped, abs)
 
 	srv := server.New(server.Config{
-		Root:          abs,
-		RepoName:      repo.Name,
-		RepoID:        repo.ID,
-		ConnectorType: repo.ConnectorType,
-		Port:          *port,
-		Registry:      plugins.NewDefaultRegistry(),
-		Store:         st,
-		Author:        *author,
+		Root: ws.Root, RepoName: ws.Repo.Name, RepoID: ws.Repo.ID, ConnectorType: ws.Repo.ConnectorType,
+		Port:     *port,
+		Registry: plugins.NewDefaultRegistry(),
+		Store:    st,
+		Author:   *author,
 	})
 
-	if w, err := delta.New(abs, repo.ID, repo.ConnectorType, st); err != nil {
+	remapper := delta.NewRemapper(ws.Root, ws.Repo.ID, st)
+	if err := src.Watch(ctx, func(path string) { remapper.FileChanged(ctx, path) }); err != nil {
 		fmt.Fprintf(stderr, "gloss: file watcher unavailable: %v\n", err)
-	} else {
-		go func() {
-			if err := w.Run(ctx, nil); err != nil && !errors.Is(err, context.Canceled) {
-				fmt.Fprintf(stderr, "gloss: watcher: %v\n", err)
-			}
-		}()
 	}
 
 	onReady := func(addr string) {
@@ -156,33 +155,13 @@ func defaultAuthor() string {
 	return "reviewer"
 }
 
-// openStoreAndSnapshot creates <dir>/.gloss/gloss.db (and .gloss/ itself),
-// runs migrations, and snapshots dir's tracked files via the connector
-// matching the repository's connector type. Unlike a one-shot init, the
-// returned *store.Store is left open -- the server holds it for its
-// lifetime; callers close it once the server has stopped.
-func openStoreAndSnapshot(dir string) (*store.Store, *store.Repository, connector.Result, error) {
+// openStore creates <dir>/.gloss/gloss.db (and .gloss/ itself) and runs
+// migrations. The server holds the store for its lifetime; the caller
+// closes it once the server has stopped.
+func openStore(dir string) (*store.Store, error) {
 	glossDir := filepath.Join(dir, ".gloss")
 	if err := os.MkdirAll(glossDir, 0o755); err != nil {
-		return nil, nil, connector.Result{}, err
+		return nil, err
 	}
-	st, err := store.Open(filepath.Join(glossDir, "gloss.db"))
-	if err != nil {
-		return nil, nil, connector.Result{}, err
-	}
-
-	ctx := context.Background()
-	repo, err := st.EnsureRepository(ctx, filepath.Base(dir), connector.Detect(dir), "")
-	if err != nil {
-		_ = st.Close()
-		return nil, nil, connector.Result{}, err
-	}
-
-	result, err := connector.New(dir, repo.ConnectorType).Snapshot(ctx, st, repo.ID)
-	if err != nil {
-		_ = st.Close()
-		return nil, nil, connector.Result{}, err
-	}
-
-	return st, repo, result, nil
+	return store.Open(filepath.Join(glossDir, "gloss.db"))
 }

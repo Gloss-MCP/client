@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gloss-mcp/client/internal/source"
 	"github.com/gloss-mcp/client/internal/store"
 )
 
-// fakeStore is an in-memory watchStore implementation for watcher tests.
+// fakeStore is an in-memory threadStore implementation for remapper tests.
 type fakeStore struct {
 	threads   map[string]*store.Thread       // by ID
 	snapshots map[string]*store.FileSnapshot // by ID
@@ -61,7 +62,7 @@ func (f *fakeStore) GetFileSnapshot(_ context.Context, id string) (*store.FileSn
 	return s, nil
 }
 
-func TestWatcherRemapsOnFileWrite(t *testing.T) {
+func TestRemapperRemapsOnFileWrite(t *testing.T) {
 	dir := t.TempDir()
 
 	// Write the initial file content.
@@ -94,25 +95,7 @@ func TestWatcherRemapsOnFileWrite(t *testing.T) {
 	}
 	fs.addThread(thread)
 
-	w, err := New(dir, "repo1", store.ConnectorLocal, fs)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	ready := make(chan struct{})
-	done := make(chan error, 1)
-	go func() { done <- w.Run(ctx, ready) }()
-
-	// Wait until watches are registered before writing, or bail if the
-	// watcher fails to start.
-	select {
-	case <-ready:
-	case <-time.After(3 * time.Second):
-		t.Fatal("watcher did not become ready in time")
-	}
+	watch(t, dir, "repo1", fs)
 
 	// Insert 2 lines before the anchor; anchor should shift from line 4 → 6.
 	modified := "line1\nline2\nlineNEW_A\nlineNEW_B\nline3\nanchor\nline5\nline6\nline7\n"
@@ -130,9 +113,6 @@ func TestWatcherRemapsOnFileWrite(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	cancel()
-	<-done
-
 	la, ok := fs.threads["t1"].Anchor.(store.LineAnchor)
 	if !ok {
 		t.Fatal("anchor is not a LineAnchor after remap")
@@ -145,7 +125,7 @@ func TestWatcherRemapsOnFileWrite(t *testing.T) {
 	}
 }
 
-func TestWatcherOrphansOnFileDeletion(t *testing.T) {
+func TestRemapperOrphansOnFileDeletion(t *testing.T) {
 	dir := t.TempDir()
 
 	content := "line1\nanchor\nline3\n"
@@ -163,23 +143,7 @@ func TestWatcherOrphansOnFileDeletion(t *testing.T) {
 	}
 	fs.addThread(thread)
 
-	w, err := New(dir, "r1", store.ConnectorLocal, fs)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	ready := make(chan struct{})
-	done := make(chan error, 1)
-	go func() { done <- w.Run(ctx, ready) }()
-
-	select {
-	case <-ready:
-	case <-time.After(3 * time.Second):
-		t.Fatal("watcher did not become ready in time")
-	}
+	watch(t, dir, "r1", fs)
 
 	if err := os.Remove(path); err != nil {
 		t.Fatalf("remove: %v", err)
@@ -193,15 +157,12 @@ func TestWatcherOrphansOnFileDeletion(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	cancel()
-	<-done
-
 	if fs.threads["t1"].AnchorStatus != store.AnchorOrphaned {
 		t.Errorf("status = %q, want orphaned", fs.threads["t1"].AnchorStatus)
 	}
 }
 
-func TestWatcherRemapsCellAnchorWhenColumnInserted(t *testing.T) {
+func TestRemapperRemapsCellAnchorWhenColumnInserted(t *testing.T) {
 	dir := t.TempDir()
 	initial := csvOriginal
 	path := filepath.Join(dir, "prices.csv")
@@ -216,20 +177,7 @@ func TestWatcherRemapsCellAnchorWhenColumnInserted(t *testing.T) {
 		Anchor: cellAt(initial, 3, 3), // banana's price
 	})
 
-	w, err := New(dir, "repo1", store.ConnectorLocal, fs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	ready := make(chan struct{})
-	done := make(chan error, 1)
-	go func() { done <- w.Run(ctx, ready) }()
-	select {
-	case <-ready:
-	case <-time.After(3 * time.Second):
-		t.Fatal("watcher did not become ready")
-	}
+	watch(t, dir, "repo1", fs)
 
 	// Insert a sku column before price and a new row at the top.
 	modified := "id,name,sku,price,qty\n0,zero,z0,0.00,0\n1,apple,a1,0.50,10\n2,banana,b2,0.25,20\n3,cherry,c3,4.00,5\n4,date,d4,3.00,7\n5,elder,e5,9.99,1\n"
@@ -244,8 +192,6 @@ func TestWatcherRemapsCellAnchorWhenColumnInserted(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	cancel()
-	<-done
 
 	ca, ok := fs.threads["t1"].Anchor.(store.CellAnchor)
 	if !ok {
@@ -259,7 +205,7 @@ func TestWatcherRemapsCellAnchorWhenColumnInserted(t *testing.T) {
 	}
 }
 
-func TestWatcherOrphansCellAnchorWhenColumnRemoved(t *testing.T) {
+func TestRemapperOrphansCellAnchorWhenColumnRemoved(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "prices.csv")
 	if err := os.WriteFile(path, []byte(csvOriginal), 0o644); err != nil {
@@ -272,20 +218,7 @@ func TestWatcherOrphansCellAnchorWhenColumnRemoved(t *testing.T) {
 		Anchor: cellAt(csvOriginal, 3, 3),
 	})
 
-	w, err := New(dir, "repo1", store.ConnectorLocal, fs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	ready := make(chan struct{})
-	done := make(chan error, 1)
-	go func() { done <- w.Run(ctx, ready) }()
-	select {
-	case <-ready:
-	case <-time.After(3 * time.Second):
-		t.Fatal("watcher did not become ready")
-	}
+	watch(t, dir, "repo1", fs)
 
 	if err := os.WriteFile(path, []byte("id,name,qty\n1,apple,10\n2,banana,20\n3,cherry,5\n4,date,7\n5,elder,1\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -294,18 +227,16 @@ func TestWatcherOrphansCellAnchorWhenColumnRemoved(t *testing.T) {
 	for time.Now().Before(deadline) && fs.threads["t1"].AnchorStatus != store.AnchorOrphaned {
 		time.Sleep(50 * time.Millisecond)
 	}
-	cancel()
-	<-done
 	if fs.threads["t1"].AnchorStatus != store.AnchorOrphaned {
 		t.Errorf("status = %s, want orphaned (price column removed)", fs.threads["t1"].AnchorStatus)
 	}
 }
 
-// TestWatcherOrphansMediaAnchorsOnContentChange: region/time anchors
+// TestRemapperOrphansMediaAnchorsOnContentChange: region/time anchors
 // can't be re-located in a rewritten binary file, so any content change
 // orphans them, while a write that leaves the content as anchored (same
 // hash) keeps them active.
-func TestWatcherOrphansMediaAnchorsOnContentChange(t *testing.T) {
+func TestRemapperOrphansMediaAnchorsOnContentChange(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "shot.png")
 	original := []byte("\x89PNG-original")
@@ -322,26 +253,13 @@ func TestWatcherOrphansMediaAnchorsOnContentChange(t *testing.T) {
 	fs.addThread(&store.Thread{ID: "rt", FileSnapshotID: "s1", AnchorStatus: store.AnchorActive,
 		Anchor: store.RegionTimeAnchor{Width: 0.5, Height: 0.5, StartTime: 1, EndTime: 2}})
 
-	w, err := New(dir, "r1", store.ConnectorLocal, fs)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	ready := make(chan struct{})
-	done := make(chan error, 1)
-	go func() { done <- w.Run(ctx, ready) }()
-	select {
-	case <-ready:
-	case <-time.After(3 * time.Second):
-		t.Fatal("watcher did not become ready in time")
-	}
+	watch(t, dir, "r1", fs)
 
 	// Rewriting identical bytes changes nothing.
 	if err := os.WriteFile(path, original, 0o644); err != nil {
 		t.Fatalf("rewrite: %v", err)
 	}
-	time.Sleep(debounceDelay + 300*time.Millisecond)
+	time.Sleep(500 * time.Millisecond)
 	for id, th := range fs.threads {
 		if th.AnchorStatus != store.AnchorActive {
 			t.Fatalf("thread %s = %q after identical rewrite, want active", id, th.AnchorStatus)
@@ -360,8 +278,6 @@ func TestWatcherOrphansMediaAnchorsOnContentChange(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	cancel()
-	<-done
 
 	for id, th := range fs.threads {
 		if th.AnchorStatus != store.AnchorOrphaned {
@@ -377,32 +293,31 @@ func anchorAt(content string, line int) store.LineAnchor {
 	return store.LineAnchor{StartLine: line, EndLine: line, ContextBefore: before, ContextAfter: after}
 }
 
-// watch runs a watcher over dir until the test ends, returning once its
-// watches are registered.
-func watch(t *testing.T, dir string, st watchStore) {
+// watch remaps threads in st as files under dir change, wired the way
+// cmd/gloss does it, until the test ends.
+func watch(t *testing.T, dir, repoID string, st threadStore) {
 	t.Helper()
-	w, err := New(dir, "repo1", store.ConnectorGit, st)
+	db, err := store.Open(filepath.Join(t.TempDir(), "gloss.db"))
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("store.Open: %v", err)
 	}
+	t.Cleanup(func() { _ = db.Close() })
 	ctx, cancel := context.WithCancel(context.Background())
-	ready := make(chan struct{})
-	done := make(chan error, 1)
-	go func() { done <- w.Run(ctx, ready) }()
-	t.Cleanup(func() {
-		cancel()
-		<-done
-	})
-	select {
-	case <-ready:
-	case <-time.After(3 * time.Second):
-		t.Fatal("watcher did not become ready in time")
+	t.Cleanup(cancel)
+
+	src := source.NewLocal(dir)
+	if _, _, err := src.Open(ctx, db); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	r := NewRemapper(dir, repoID, st)
+	if err := src.Watch(ctx, func(path string) { r.FileChanged(ctx, path) }); err != nil {
+		t.Fatalf("Watch: %v", err)
 	}
 }
 
-// settle waits out the debounce window so every pending change has been
+// settle waits out the source's debounce window so every pending change has been
 // processed, including ones that must turn out to be no-ops.
-func settle() { time.Sleep(debounceDelay + 350*time.Millisecond) }
+func settle() { time.Sleep(500 * time.Millisecond) }
 
 func wantAnchor(t *testing.T, th *store.Thread, line int) {
 	t.Helper()
@@ -421,11 +336,11 @@ func wantAnchor(t *testing.T, th *store.Thread, line int) {
 	}
 }
 
-// TestWatcherFollowsGitCheckouts drives the watcher with a real git: git
+// TestRemapperFollowsGitCheckouts drives the remapper with a real git: git
 // updates a file by unlinking and recreating it, which must read as an
 // edit, not a deletion. Switching back restores the exact content the
 // threads were anchored to, so their anchors must come back too.
-func TestWatcherFollowsGitCheckouts(t *testing.T) {
+func TestRemapperFollowsGitCheckouts(t *testing.T) {
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
@@ -466,7 +381,7 @@ func TestWatcherFollowsGitCheckouts(t *testing.T) {
 	for _, th := range []*store.Thread{line, cell, doomed} {
 		fs.addThread(th)
 	}
-	watch(t, dir, fs)
+	watch(t, dir, "repo1", fs)
 
 	git("checkout", "-q", "feature")
 	settle()
@@ -487,10 +402,10 @@ func TestWatcherFollowsGitCheckouts(t *testing.T) {
 	wantAnchor(t, cell, 4)
 }
 
-// TestWatcherKeepsAnchorWhenContentUnchanged: a rewrite with identical
+// TestRemapperKeepsAnchorWhenContentUnchanged: a rewrite with identical
 // content must not touch the anchor, even where the surrounding lines
 // repeat and a fresh match would settle on an earlier copy.
-func TestWatcherKeepsAnchorWhenContentUnchanged(t *testing.T) {
+func TestRemapperKeepsAnchorWhenContentUnchanged(t *testing.T) {
 	dir := t.TempDir()
 	text := strings.Repeat("a\nb\nc\nanchor\nd\ne\nf\n", 2)
 	path := filepath.Join(dir, "a.txt")
@@ -501,7 +416,7 @@ func TestWatcherKeepsAnchorWhenContentUnchanged(t *testing.T) {
 	th := &store.Thread{ID: "t1", FileSnapshotID: "s1", AnchorStatus: store.AnchorActive, Anchor: anchorAt(text, 11)}
 	fs.addSnapshot(&store.FileSnapshot{ID: "s1", RepoID: "repo1", Path: "a.txt", ContentHash: contentHash([]byte(text))})
 	fs.addThread(th)
-	watch(t, dir, fs)
+	watch(t, dir, "repo1", fs)
 
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
