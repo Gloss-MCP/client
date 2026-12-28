@@ -12,7 +12,7 @@ import (
 func TestAddCommentTopLevelReply(t *testing.T) {
 	srv, root := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.RepoID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestAddCommentTopLevelReply(t *testing.T) {
 func TestAddNestedReply(t *testing.T) {
 	srv, root := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.RepoID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestAddNestedReply(t *testing.T) {
 func TestAddCommentRequiresBody(t *testing.T) {
 	srv, root := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.RepoID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}

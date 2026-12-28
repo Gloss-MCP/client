@@ -75,6 +75,15 @@ Project-specific overrides and additions:
   `clientInfo.name` from the MCP initialize handshake. `.mcp.json` at the
   repo root registers `http://localhost:4747/mcp` so Claude Code in this
   repo can read and reply through the UI live (dogfooding from milestone 6).
+- **Content comes from a `source.Source` (`internal/source/`).** A source
+  puts a repository's files in a directory on disk and reports settled
+  changes; `source.Local` (the `gloss .` directory, watched with fsnotify)
+  is the only one so far. The server and MCP handler get a
+  `source.Workspace` (repository row + root directory) and must list and
+  locate files through it. `delta.Remapper` re-anchors threads when told a
+  path changed and does not know what noticed. A new adapter produces a
+  directory; do not abstract file reads, because remapping runs `git diff`
+  in the root, media is streamed with Range, and ignore rules walk the tree.
 - **Harness detection lives in `internal/harness/`.** At boot (after the
   listener is bound, so the port is real) `main.go` prints, to **stderr**,
   connect instructions for each installed agent harness (Claude Code,

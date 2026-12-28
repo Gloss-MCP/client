@@ -3,10 +3,8 @@ package server
 import (
 	"net/http"
 	"os"
-	"path/filepath"
 	"sort"
 
-	"github.com/gloss-mcp/client/internal/connector"
 	glossmcp "github.com/gloss-mcp/client/internal/mcp"
 	"github.com/gloss-mcp/client/internal/plugins"
 	"github.com/gloss-mcp/client/internal/store"
@@ -34,10 +32,8 @@ type fileViewData struct {
 
 func (s *Server) routes() {
 	s.mux.Handle("/mcp", glossmcp.NewHandler(glossmcp.Config{
-		Store:         s.cfg.Store,
-		RepoID:        s.cfg.RepoID,
-		Root:          s.cfg.Root,
-		ConnectorType: s.cfg.ConnectorType,
+		Store:     s.cfg.Store,
+		Workspace: s.cfg.Workspace,
 	}))
 
 	s.mux.HandleFunc("GET /{$}", s.handleBrowse)
@@ -64,13 +60,13 @@ func (s *Server) routes() {
 func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request) {
 	path := r.PathValue("path")
 
-	paths, err := connector.ListFiles(s.cfg.Root, s.cfg.ConnectorType)
+	paths, err := s.cfg.Workspace.Files()
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 
-	data := layoutData{RepoName: s.cfg.RepoName, Tree: buildTree(paths), Sessions: s.listSessions(r.Context())}
+	data := layoutData{RepoName: s.cfg.Workspace.Repo.Name, Tree: buildTree(paths), Sessions: s.listSessions(r.Context())}
 
 	if path != "" {
 		if !containsPath(paths, path) {
@@ -98,7 +94,7 @@ func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request) {
 // plugins (media) get only the path and size: their HTML references the
 // /raw route, so the bytes are never loaded here.
 func (s *Server) renderFile(path string) ([]plugins.View, error) {
-	abs := filepath.Join(s.cfg.Root, filepath.FromSlash(path))
+	abs := s.cfg.Workspace.Abs(path)
 	plugin := s.cfg.Registry.For(path)
 	if _, ok := plugin.(plugins.Streamed); ok {
 		info, err := os.Stat(abs)

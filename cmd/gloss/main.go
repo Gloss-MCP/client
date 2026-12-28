@@ -107,11 +107,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		result.Files, result.Created, result.Reused, result.Skipped, abs)
 
 	srv := server.New(server.Config{
-		Root: ws.Root, RepoName: ws.Repo.Name, RepoID: ws.Repo.ID, ConnectorType: ws.Repo.ConnectorType,
-		Port:     *port,
-		Registry: plugins.NewDefaultRegistry(),
-		Store:    st,
-		Author:   *author,
+		Workspace: ws,
+		Port:      *port,
+		Registry:  plugins.NewDefaultRegistry(),
+		Store:     st,
+		Author:    *author,
 	})
 
 	remapper := delta.NewRemapper(ws.Root, ws.Repo.ID, st)

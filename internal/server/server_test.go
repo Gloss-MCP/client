@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gloss-mcp/client/internal/plugins"
+	"github.com/gloss-mcp/client/internal/source"
 	"github.com/gloss-mcp/client/internal/store"
 )
 
@@ -20,11 +21,9 @@ func TestListenAndServeServesThenShutsDownOnCancel(t *testing.T) {
 	}
 
 	srv := New(Config{
-		Root:          root,
-		RepoName:      "fixture",
-		ConnectorType: store.ConnectorLocal,
-		Port:          0,
-		Registry:      plugins.NewRegistry(plugins.NewPlaintext()),
+		Workspace: source.Workspace{Repo: &store.Repository{Name: "fixture", ConnectorType: store.ConnectorLocal}, Root: root},
+		Port:      0,
+		Registry:  plugins.NewRegistry(plugins.NewPlaintext()),
 	})
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -67,11 +66,9 @@ func TestListenAndServePortInUse(t *testing.T) {
 	root := t.TempDir()
 
 	cfg := Config{
-		Root:          root,
-		RepoName:      "fixture",
-		ConnectorType: store.ConnectorLocal,
-		Port:          0,
-		Registry:      plugins.NewRegistry(plugins.NewPlaintext()),
+		Workspace: source.Workspace{Repo: &store.Repository{Name: "fixture", ConnectorType: store.ConnectorLocal}, Root: root},
+		Port:      0,
+		Registry:  plugins.NewRegistry(plugins.NewPlaintext()),
 	}
 
 	first := New(cfg)
@@ -98,8 +95,8 @@ func TestListenAndServePortInUse(t *testing.T) {
 	}
 
 	second := New(Config{
-		Root: root, RepoName: "fixture", ConnectorType: store.ConnectorLocal,
-		Port: port, Registry: plugins.NewRegistry(plugins.NewPlaintext()),
+		Workspace: source.Workspace{Repo: &store.Repository{Name: "fixture", ConnectorType: store.ConnectorLocal}, Root: root},
+		Port:      port, Registry: plugins.NewRegistry(plugins.NewPlaintext()),
 	})
 	if err := second.ListenAndServe(context.Background(), nil); err == nil {
 		t.Error("second ListenAndServe on the same port succeeded, want an error")

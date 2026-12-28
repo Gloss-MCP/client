@@ -11,18 +11,16 @@ import (
 	"time"
 
 	"github.com/gloss-mcp/client/internal/plugins"
+	"github.com/gloss-mcp/client/internal/source"
 	"github.com/gloss-mcp/client/internal/store"
 )
 
 // Config configures a Server.
 type Config struct {
-	Root          string // absolute path to the directory being served
-	RepoName      string
-	RepoID        string
-	ConnectorType store.ConnectorType
-	Port          int // 0 = OS-assigned
-	Registry      *plugins.Registry
-	Store         *store.Store
+	Workspace source.Workspace // the content being served
+	Port      int              // 0 = OS-assigned
+	Registry  *plugins.Registry
+	Store     *store.Store
 	// Author identifies the local human user, attributed on threads and
 	// comments created through the UI (docs/data-model.md#local-adaptations
 	// -- local mode has no auth, so this is a plain configured value).
