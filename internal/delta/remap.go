@@ -98,6 +98,17 @@ func scoreCandidate(anchor store.LineAnchor, lines []string, pos, anchorLen int,
 	return score
 }
 
+// contextMatchesAt reports whether every context line of anchor matches
+// lines at the anchor's current position.
+func contextMatchesAt(anchor store.LineAnchor, lines []string) bool {
+	if anchor.StartLine < 1 || anchor.EndLine > len(lines) {
+		return false
+	}
+	same := func(a, b string) bool { return normalize(a) == normalize(b) }
+	score := scoreCandidate(anchor, lines, anchor.StartLine-1, anchor.EndLine-anchor.StartLine+1, same)
+	return score == len(anchor.ContextBefore)+len(anchor.ContextAfter)
+}
+
 // normalize strips leading and trailing whitespace for a whitespace-
 // insensitive comparison — handles indent-only edits without false orphans.
 func normalize(s string) string { return strings.TrimSpace(s) }

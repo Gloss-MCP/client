@@ -86,6 +86,10 @@ thread is orphaned. If remapping fails, the thread's `anchor_status` becomes
 For git repos, `FileSnapshot.git_commit_sha` is the additional
 fallback. Implemented in milestone 7 (`internal/delta`).
 
+Git, and editors that save atomically, replace a file by deleting and
+recreating it, so a deletion only orphans a file's threads if the file is
+still missing once the watcher's debounce window closes.
+
 `region`, `time` and `region_time` anchors address positions in binary
 media, which can't be re-located after an edit: when the file's content
 hash no longer matches the snapshot the thread was anchored to, the

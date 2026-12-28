@@ -18,6 +18,13 @@ for people reading the commit log.
   connect each one to the MCP server. Harnesses already configured for the
   endpoint are skipped, so the hint disappears once you've connected.
 
+### Fixed
+
+- Threads no longer orphan when git updates a file. `git pull`, merges and
+  branch switches replace files rather than editing them, which Gloss took for
+  a deletion. Threads now follow their lines, and return to them when you
+  switch back.
+
 ## [0.1.0] - 2026-10-18
 
 First public release: a single, CGO-free binary. Run `gloss .` in a
