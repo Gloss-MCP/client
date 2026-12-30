@@ -14,9 +14,9 @@
 </head>
 <body class="h-screen flex bg-white text-sm text-gray-900 antialiased">
   <nav id="tree" class="w-64 shrink-0 overflow-y-auto border-r border-gray-200 p-3">
-    <div class="font-semibold mb-2">{{.RepoName}}</div>
+    {{template "repoHeading" .}}
     {{template "sessionSwitcher" .}}
-    {{template "treeChildren" (treeCtx .Tree "" "#file-content")}}
+    {{template "treeChildren" (treeCtx .Tree .BaseURL "#file-content")}}
     {{template "themePicker"}}
   </nav>
   <main id="file-content" class="flex-1 overflow-y-auto p-4">

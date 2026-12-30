@@ -10,7 +10,7 @@
     {{else}}
     <p class="text-gray-400 text-xs">No sessions yet.</p>
     {{end}}
-    <form method="post" action="/sessions" class="mt-2 space-y-1">
+    <form method="post" action="{{.BaseURL}}/sessions" class="mt-2 space-y-1">
       <input type="text" name="name" placeholder="New session name" required class="w-full border border-gray-300 rounded px-1 py-0.5 text-xs">
       <button type="submit" class="w-full text-xs bg-gray-900 text-white rounded px-1 py-0.5">+ New session</button>
     </form>
@@ -34,7 +34,7 @@
 </head>
 <body class="h-screen flex bg-white text-sm text-gray-900 antialiased">
   <nav id="tree" class="w-64 shrink-0 overflow-y-auto border-r border-gray-200 p-3">
-    <div class="font-semibold mb-2">{{.RepoName}}</div>
+    {{template "repoHeading" .}}
     {{template "sessionSwitcher" .}}
     {{template "treeChildren" (treeCtx .Tree (print "/s/" .Session.ID) "#session-main")}}
     {{template "themePicker"}}
@@ -59,7 +59,7 @@
     <button type="submit" class="text-xs text-gray-500 hover:underline">Save</button>
   </form>
   <form method="post" action="/sessions/{{.Session.ID}}/delete" onsubmit="return confirm('Delete this session and all its threads?')">
-    <input type="hidden" name="return_to" value="/">
+    <input type="hidden" name="return_to" value="{{.RepoHome}}">
     <button type="submit" class="text-xs text-red-600 hover:underline">Delete session</button>
   </form>
 </div>

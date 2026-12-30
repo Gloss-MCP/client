@@ -1,0 +1,36 @@
+{{define "repoList"}}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Gloss</title>
+<script src="/static/js/theme.js"></script>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="bg-white text-sm text-gray-900 antialiased">
+  <main class="p-4">
+    <h1 class="font-semibold mb-2">Repositories</h1>
+    <ul>
+      {{range .}}
+      <li>
+        <a href="{{.URL}}" class="flex items-center justify-between gap-4 border-b border-gray-200 p-3 hover:underline">
+          <span class="font-medium">{{.Name}}</span>
+          <span class="shrink-0 text-xs text-gray-500">{{.Sessions}} session{{if ne .Sessions 1}}s{{end}}</span>
+        </a>
+      </li>
+      {{else}}
+      <li class="text-gray-400">No repositories are being served.</li>
+      {{end}}
+    </ul>
+    {{template "themePicker"}}
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "repoHeading"}}
+{{if .Several}}<a href="/" class="block text-xs text-gray-500 hover:underline">All repositories</a>{{end}}
+<div class="font-semibold mb-2 break-words">{{.RepoName}}</div>
+{{end}}

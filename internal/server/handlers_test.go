@@ -53,10 +53,10 @@ func testServer(t *testing.T) (*Server, string) {
 	}
 
 	srv := New(Config{
-		Workspace: source.Workspace{Repo: repo, Root: root},
-		Registry:  plugins.NewRegistry(plugins.NewPlaintext()),
-		Store:     st,
-		Author:    testAuthor,
+		Workspaces: source.Workspaces{{Repo: repo, Root: root}},
+		Registry:   plugins.NewRegistry(plugins.NewPlaintext()),
+		Store:      st,
+		Author:     testAuthor,
 	})
 	return srv, root
 }

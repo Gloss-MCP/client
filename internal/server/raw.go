@@ -18,6 +18,10 @@ import (
 // page: nosniff pins the declared type, and a sandbox CSP stops an SVG
 // opened directly from running script in gloss's origin.
 func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
+	ws, ok := s.workspace(w, r)
+	if !ok {
+		return
+	}
 	path := r.PathValue("path")
 
 	contentType := plugins.MediaContentType(path)
@@ -25,7 +29,7 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	paths, err := s.cfg.Workspace.Files()
+	paths, err := ws.Files()
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -35,7 +39,7 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, err := os.Open(s.cfg.Workspace.Abs(path))
+	f, err := os.Open(ws.Abs(path))
 	if err != nil {
 		http.NotFound(w, r)
 		return

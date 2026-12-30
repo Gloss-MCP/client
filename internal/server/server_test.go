@@ -21,9 +21,9 @@ func TestListenAndServeServesThenShutsDownOnCancel(t *testing.T) {
 	}
 
 	srv := New(Config{
-		Workspace: source.Workspace{Repo: &store.Repository{Name: "fixture", ConnectorType: store.ConnectorLocal}, Root: root},
-		Port:      0,
-		Registry:  plugins.NewRegistry(plugins.NewPlaintext()),
+		Workspaces: source.Workspaces{{Repo: &store.Repository{Name: "fixture", ConnectorType: store.ConnectorLocal}, Root: root}},
+		Port:       0,
+		Registry:   plugins.NewRegistry(plugins.NewPlaintext()),
 	})
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -66,9 +66,9 @@ func TestListenAndServePortInUse(t *testing.T) {
 	root := t.TempDir()
 
 	cfg := Config{
-		Workspace: source.Workspace{Repo: &store.Repository{Name: "fixture", ConnectorType: store.ConnectorLocal}, Root: root},
-		Port:      0,
-		Registry:  plugins.NewRegistry(plugins.NewPlaintext()),
+		Workspaces: source.Workspaces{{Repo: &store.Repository{Name: "fixture", ConnectorType: store.ConnectorLocal}, Root: root}},
+		Port:       0,
+		Registry:   plugins.NewRegistry(plugins.NewPlaintext()),
 	}
 
 	first := New(cfg)
@@ -95,8 +95,8 @@ func TestListenAndServePortInUse(t *testing.T) {
 	}
 
 	second := New(Config{
-		Workspace: source.Workspace{Repo: &store.Repository{Name: "fixture", ConnectorType: store.ConnectorLocal}, Root: root},
-		Port:      port, Registry: plugins.NewRegistry(plugins.NewPlaintext()),
+		Workspaces: source.Workspaces{{Repo: &store.Repository{Name: "fixture", ConnectorType: store.ConnectorLocal}, Root: root}},
+		Port:       port, Registry: plugins.NewRegistry(plugins.NewPlaintext()),
 	})
 	if err := second.ListenAndServe(context.Background(), nil); err == nil {
 		t.Error("second ListenAndServe on the same port succeeded, want an error")

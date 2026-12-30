@@ -103,9 +103,21 @@ func handleCreateThread(ctx context.Context, req *mcp.CallToolRequest, cfg Confi
 		return toolErr(fmt.Errorf("session_id, file_path, and body are required"))
 	}
 
-	paths, err := listTrackedFiles(cfg)
+	sess, err := cfg.Store.GetSession(ctx, p.SessionID)
+	if errors.Is(err, store.ErrNotFound) {
+		return toolErr(fmt.Errorf("session not found: %s", p.SessionID))
+	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("get session: %w", err)
+	}
+	ws, ok := cfg.Workspaces.Get(sess.RepoID)
+	if !ok {
+		return toolErr(fmt.Errorf("the session's repository is not being served: %s", sess.RepoID))
+	}
+
+	paths, err := ws.Files()
+	if err != nil {
+		return nil, nil, fmt.Errorf("list files: %w", err)
 	}
 	if !containsPath(paths, p.FilePath) {
 		return toolErr(fmt.Errorf("file not in tracked set: %s", p.FilePath))
@@ -116,11 +128,11 @@ func handleCreateThread(ctx context.Context, req *mcp.CallToolRequest, cfg Confi
 		return toolErr(err)
 	}
 
-	content, err := os.ReadFile(cfg.Workspace.Abs(p.FilePath))
+	content, err := os.ReadFile(ws.Abs(p.FilePath))
 	if err != nil {
 		return nil, nil, fmt.Errorf("read file %s: %w", p.FilePath, err)
 	}
-	snap, err := resolveSnapshot(ctx, cfg, p.FilePath, content)
+	snap, err := resolveSnapshot(ctx, cfg, ws.Repo.ID, p.FilePath, content)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -246,12 +258,12 @@ func validated(a store.Anchor) (store.Anchor, error) {
 
 // resolveSnapshot finds the current snapshot for path+content or creates
 // one. Mirrors server.resolveFileSnapshot without exporting it.
-func resolveSnapshot(ctx context.Context, cfg Config, path string, content []byte) (*store.FileSnapshot, error) {
+func resolveSnapshot(ctx context.Context, cfg Config, repoID, path string, content []byte) (*store.FileSnapshot, error) {
 	sum := sha256.Sum256(content)
 	hash := hex.EncodeToString(sum[:])
-	snap, err := cfg.Store.FindFileSnapshot(ctx, cfg.Workspace.Repo.ID, path, hash)
+	snap, err := cfg.Store.FindFileSnapshot(ctx, repoID, path, hash)
 	if errors.Is(err, store.ErrNotFound) {
-		return cfg.Store.CreateFileSnapshot(ctx, cfg.Workspace.Repo.ID, path, hash, "")
+		return cfg.Store.CreateFileSnapshot(ctx, repoID, path, hash, "")
 	}
 	return snap, err
 }

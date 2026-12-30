@@ -5,17 +5,18 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gloss-mcp/client/internal/source"
 	"github.com/gloss-mcp/client/internal/store"
 )
 
 // listSessions returns the repo's sessions, oldest first, for the
 // switcher and session-scoped views. A nil Store -- only possible in
 // tests that don't exercise annotation features -- yields no sessions.
-func (s *Server) listSessions(ctx context.Context) []*store.Session {
+func (s *Server) listSessions(ctx context.Context, ws source.Workspace) []*store.Session {
 	if s.cfg.Store == nil {
 		return nil
 	}
-	sessions, err := s.cfg.Store.ListSessions(ctx, s.cfg.Workspace.Repo.ID, "")
+	sessions, err := s.cfg.Store.ListSessions(ctx, ws.Repo.ID, "")
 	if err != nil {
 		return nil
 	}
@@ -24,6 +25,10 @@ func (s *Server) listSessions(ctx context.Context) []*store.Session {
 
 // handleCreateSession creates a session and redirects into it.
 func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
+	ws, ok := s.workspace(w, r)
+	if !ok {
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -34,7 +39,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sess, err := s.cfg.Store.CreateSession(r.Context(), s.cfg.Workspace.Repo.ID, name, r.FormValue("description"), s.cfg.Author)
+	sess, err := s.cfg.Store.CreateSession(r.Context(), ws.Repo.ID, name, r.FormValue("description"), s.cfg.Author)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
