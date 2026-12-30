@@ -17,10 +17,13 @@ import (
 
 // Config configures a Server.
 type Config struct {
-	Workspace source.Workspace // the content being served
-	Port      int              // 0 = OS-assigned
-	Registry  *plugins.Registry
-	Store     *store.Store
+	// Workspaces are the repositories being served. With exactly one, its
+	// files are at the root ("/", "/files/..."); with several, "/" lists
+	// them and each lives under "/r/{repoID}".
+	Workspaces source.Workspaces
+	Port       int // 0 = OS-assigned
+	Registry   *plugins.Registry
+	Store      *store.Store
 	// Author identifies the local human user, attributed on threads and
 	// comments created through the UI (docs/data-model.md#local-adaptations
 	// -- local mode has no auth, so this is a plain configured value).

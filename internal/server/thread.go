@@ -13,12 +13,13 @@ import (
 
 	"github.com/gloss-mcp/client/internal/delta"
 	"github.com/gloss-mcp/client/internal/plugins"
+	"github.com/gloss-mcp/client/internal/source"
 	"github.com/gloss-mcp/client/internal/store"
 )
 
 // sessionPageData is the template data for the full session-scoped page.
 type sessionPageData struct {
-	RepoName        string
+	repoNav
 	Tree            *treeNode
 	Sessions        []*store.Session
 	ActiveSessionID string
@@ -32,6 +33,7 @@ type sessionPageData struct {
 type sessionMainData struct {
 	Session     *store.Session
 	SessionID   string
+	RepoHome    string // where to go once the session is deleted
 	Path        string // empty when no file is selected
 	Views       []plugins.View
 	ThreadLines []int // line numbers with at least one thread, for gutter highlighting
@@ -85,7 +87,13 @@ func (s *Server) handleSessionBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	paths, err := s.cfg.Workspace.Files()
+	ws, ok := s.cfg.Workspaces.Get(sess.RepoID)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+
+	paths, err := ws.Files()
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -95,6 +103,7 @@ func (s *Server) handleSessionBrowse(w http.ResponseWriter, r *http.Request) {
 	main := &sessionMainData{
 		Session:      sess,
 		SessionID:    sessionID,
+		RepoHome:     s.nav(ws).RepoHome,
 		StatusFilter: string(statusFilter),
 	}
 
@@ -103,7 +112,7 @@ func (s *Server) handleSessionBrowse(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		views, err := s.renderFile(path)
+		views, err := s.renderFile(ws, path)
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
@@ -145,9 +154,9 @@ func (s *Server) handleSessionBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := sessionPageData{
-		RepoName:        s.cfg.Workspace.Repo.Name,
+		repoNav:         s.nav(ws),
 		Tree:            buildTree(paths),
-		Sessions:        s.listSessions(ctx),
+		Sessions:        s.listSessions(ctx, ws),
 		ActiveSessionID: sessionID,
 		Session:         sess,
 		Main:            main,
@@ -254,10 +263,11 @@ func (s *Server) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.requireTracked(w, r, path) {
+	ws, ok := s.requireTracked(w, r, sessionID, path)
+	if !ok {
 		return
 	}
-	content, err := os.ReadFile(s.cfg.Workspace.Abs(path))
+	content, err := os.ReadFile(ws.Abs(path))
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -288,15 +298,15 @@ func (s *Server) handleCreateThread(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	s.storeThread(w, r, sessionID, path, content, body, anchor)
+	s.storeThread(w, r, ws, sessionID, path, content, body, anchor)
 }
 
 // storeThread snapshots content for path, creates the human-authored
 // thread with anchor and body, and redirects back to the page the
 // composer was on.
-func (s *Server) storeThread(w http.ResponseWriter, r *http.Request, sessionID, path string, content []byte, body string, anchor store.Anchor) {
+func (s *Server) storeThread(w http.ResponseWriter, r *http.Request, ws source.Workspace, sessionID, path string, content []byte, body string, anchor store.Anchor) {
 	ctx := r.Context()
-	snap, err := s.resolveFileSnapshot(ctx, path, content)
+	snap, err := s.resolveFileSnapshot(ctx, ws, path, content)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -360,45 +370,57 @@ func (s *Server) createMediaThread(w http.ResponseWriter, r *http.Request, sessi
 		http.Error(w, "invalid thread parameters", http.StatusBadRequest)
 		return
 	}
-	if !s.requireTracked(w, r, path) {
+	ws, ok := s.requireTracked(w, r, sessionID, path)
+	if !ok {
 		return
 	}
-	content, err := os.ReadFile(s.cfg.Workspace.Abs(path))
+	content, err := os.ReadFile(ws.Abs(path))
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	s.storeThread(w, r, sessionID, path, content, body, anchor)
+	s.storeThread(w, r, ws, sessionID, path, content, body, anchor)
 }
 
-// requireTracked reports whether path is in the tracked file set, writing
-// a 404 (or 500 if the walk fails) when it is not. Handlers that read a
+// requireTracked returns the workspace of the session's repository if path
+// is in its tracked file set, writing a 404 (or 500 if the walk fails)
+// when it is not. Handlers that read a
 // client-supplied file_path must call it first: the path is joined onto
 // the root unvalidated otherwise, so "../" or an ignored file would be
 // read from disk.
-func (s *Server) requireTracked(w http.ResponseWriter, r *http.Request, path string) bool {
-	paths, err := s.cfg.Workspace.Files()
+func (s *Server) requireTracked(w http.ResponseWriter, r *http.Request, sessionID, path string) (source.Workspace, bool) {
+	sess, err := s.cfg.Store.GetSession(r.Context(), sessionID)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return source.Workspace{}, false
+	}
+	ws, ok := s.cfg.Workspaces.Get(sess.RepoID)
+	if !ok {
+		http.NotFound(w, r)
+		return source.Workspace{}, false
+	}
+	paths, err := ws.Files()
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
-		return false
+		return source.Workspace{}, false
 	}
 	if !containsPath(paths, path) {
 		http.NotFound(w, r)
-		return false
+		return source.Workspace{}, false
 	}
-	return true
+	return ws, true
 }
 
 // resolveFileSnapshot finds the current snapshot of path, creating one on
 // the fly if the file was added to the tree after gloss's startup
 // snapshot pass (the tree is a live disk walk, so this can legitimately
 // happen).
-func (s *Server) resolveFileSnapshot(ctx context.Context, path string, content []byte) (*store.FileSnapshot, error) {
+func (s *Server) resolveFileSnapshot(ctx context.Context, ws source.Workspace, path string, content []byte) (*store.FileSnapshot, error) {
 	sum := sha256.Sum256(content)
 	hash := hex.EncodeToString(sum[:])
-	snap, err := s.cfg.Store.FindFileSnapshot(ctx, s.cfg.Workspace.Repo.ID, path, hash)
+	snap, err := s.cfg.Store.FindFileSnapshot(ctx, ws.Repo.ID, path, hash)
 	if errors.Is(err, store.ErrNotFound) {
-		return s.cfg.Store.CreateFileSnapshot(ctx, s.cfg.Workspace.Repo.ID, path, hash, "")
+		return s.cfg.Store.CreateFileSnapshot(ctx, ws.Repo.ID, path, hash, "")
 	}
 	return snap, err
 }

@@ -11,9 +11,9 @@ exercised by milestones 5, 7, 8, and 9.
 
 ## Repository
 
-The content source a session reviews. In local mode there is a single
-repository record representing the directory `gloss .` was run
-against.
+The content source a session reviews. `gloss .` has a single repository
+record, representing the directory it was run against; the server and MCP
+tools work with any number.
 
 | Field | Notes |
 |---|---|

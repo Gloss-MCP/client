@@ -66,6 +66,6 @@ and time threads are orphaned if the file's content changes.
 | `list_repos` | — | repos |
 | `get_repo` | `repo_id` | repo + connector_type + session count |
 
-In local mode there is a single repository record (the directory
-`gloss .` was run against), so the repos tools exist mainly for
-surface compatibility with the cloud version.
+`gloss .` serves a single repository, the directory it was run against.
+When several are served, `create_thread` looks `file_path` up in the
+repository its session belongs to.

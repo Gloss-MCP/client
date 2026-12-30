@@ -17,7 +17,7 @@ import (
 func TestCreateThreadAnchorsToLineRangeAndShowsInFileView(t *testing.T) {
 	srv, _ := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspaces[0].Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestCreateThreadAnchorsToLineRangeAndShowsInFileView(t *testing.T) {
 func TestCreateThreadRejectsInvalidLineRange(t *testing.T) {
 	srv, _ := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspaces[0].Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestCreateThreadRejectsInvalidLineRange(t *testing.T) {
 func TestResolveThenReopenThread(t *testing.T) {
 	srv, root := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspaces[0].Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestResolveThenReopenThread(t *testing.T) {
 func TestListThreadsStatusFilter(t *testing.T) {
 	srv, root := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspaces[0].Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,11 +161,11 @@ func TestListThreadsStatusFilter(t *testing.T) {
 func TestThreadsIsolatedPerSession(t *testing.T) {
 	srv, root := testServer(t)
 	ctx := context.Background()
-	sessA, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "session A", "", testAuthor)
+	sessA, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspaces[0].Repo.ID, "session A", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessB, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "session B", "", testAuthor)
+	sessB, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspaces[0].Repo.ID, "session B", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestThreadsIsolatedPerSession(t *testing.T) {
 func TestSessionHomeShowsThreadsAcrossFiles(t *testing.T) {
 	srv, root := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspaces[0].Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,10 +214,10 @@ func TestSessionHomeShowsThreadsAcrossFiles(t *testing.T) {
 func TestCreateThreadWithColumnAnchorsToCell(t *testing.T) {
 	srv, _ := testServer(t)
 	ctx := context.Background()
-	if err := os.WriteFile(filepath.Join(srv.cfg.Workspace.Root, "prices.csv"), []byte("id,name,price\n1,apple,0.5\n2,pear,0.7\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(srv.cfg.Workspaces[0].Root, "prices.csv"), []byte("id,name,price\n1,apple,0.5\n2,pear,0.7\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspaces[0].Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestCreateThreadWithColumnAnchorsToCell(t *testing.T) {
 
 func TestCreateThreadRejectsInvalidColumn(t *testing.T) {
 	srv, _ := testServer(t)
-	sess, err := srv.cfg.Store.CreateSession(context.Background(), srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(context.Background(), srv.cfg.Workspaces[0].Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func newImageSession(t *testing.T) (*Server, *httptest.Server, string) {
 			t.Fatal(err)
 		}
 	}
-	sess, err := srv.cfg.Store.CreateSession(context.Background(), srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(context.Background(), srv.cfg.Workspaces[0].Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +365,7 @@ func TestCreateRegionThreadRejectsBadInput(t *testing.T) {
 func TestLoadThreadViewsReturnsRegionMarks(t *testing.T) {
 	srv, _, sessID := newImageSession(t)
 	ctx := context.Background()
-	snap, err := srv.cfg.Store.CreateFileSnapshot(ctx, srv.cfg.Workspace.Repo.ID, "shot.png", "h", "")
+	snap, err := srv.cfg.Store.CreateFileSnapshot(ctx, srv.cfg.Workspaces[0].Repo.ID, "shot.png", "h", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,21 +467,21 @@ func TestCreateRegionTimeThreadStoresAnchorAndRendersVideoPane(t *testing.T) {
 func TestCreateThreadRejectsUntrackedPaths(t *testing.T) {
 	srv, _ := testServer(t)
 	ctx := context.Background()
-	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspace.Repo.ID, "review", "", testAuthor)
+	sess, err := srv.cfg.Store.CreateSession(ctx, srv.cfg.Workspaces[0].Repo.ID, "review", "", testAuthor)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A readable file outside the root, one ignored via .glossignore, and
 	// one that simply is not there.
-	outside := filepath.Join(filepath.Dir(srv.cfg.Workspace.Root), "outside-secret.txt")
+	outside := filepath.Join(filepath.Dir(srv.cfg.Workspaces[0].Root), "outside-secret.txt")
 	t.Cleanup(func() { _ = os.Remove(outside) })
 	if err := os.WriteFile(outside, []byte("top secret\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(srv.cfg.Workspace.Root, "ignored.txt"), []byte("hidden\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(srv.cfg.Workspaces[0].Root, "ignored.txt"), []byte("hidden\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(srv.cfg.Workspace.Root, ".glossignore"), []byte("ignored.txt\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(srv.cfg.Workspaces[0].Root, ".glossignore"), []byte("ignored.txt\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(srv.Handler())

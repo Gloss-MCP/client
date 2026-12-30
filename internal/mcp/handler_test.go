@@ -39,8 +39,8 @@ func newTestEnv(t *testing.T) (session *sdkmcp.ClientSession, st *store.Store, r
 	}
 
 	handler := glossmcp.NewHandler(glossmcp.Config{
-		Store:     st,
-		Workspace: source.Workspace{Repo: repo, Root: root},
+		Store:      st,
+		Workspaces: source.Workspaces{{Repo: repo, Root: root}},
 	})
 
 	srv := httptest.NewServer(handler)
@@ -574,5 +574,66 @@ func TestCreateMediaThreadRejectsBadGeometry(t *testing.T) {
 				"session_id": sessID, "file_path": "shot.png", "anchor": anchor, "body": "x",
 			})
 		})
+	}
+}
+
+// TestCreateThread_FollowsSessionRepo: create_thread names no repository,
+// so the file must be looked up in the one the session reviews.
+func TestCreateThread_FollowsSessionRepo(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "gloss.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	var served source.Workspaces
+	sessions := map[string]string{}
+	for _, name := range []string{"alpha", "beta", "unserved"} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, name+".txt"), []byte(name+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		repo, err := st.CreateRepository(ctx, name, store.ConnectorLocal, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess, err := st.CreateSession(ctx, repo.ID, name, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessions[name] = sess.ID
+		if name != "unserved" {
+			served = append(served, source.Workspace{Repo: repo, Root: root})
+		}
+	}
+	srv := httptest.NewServer(glossmcp.NewHandler(glossmcp.Config{Store: st, Workspaces: served}))
+	t.Cleanup(srv.Close)
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test-client", Version: "0"}, nil)
+	session, err := client.Connect(ctx, &sdkmcp.StreamableClientTransport{Endpoint: srv.URL}, nil)
+	if err != nil {
+		t.Fatalf("mcp client connect: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	for _, tt := range []struct {
+		session, file string
+		wantErr       bool
+	}{
+		{"alpha", "alpha.txt", false},
+		{"beta", "beta.txt", false},
+		{"beta", "alpha.txt", true},
+		{"unserved", "unserved.txt", true},
+	} {
+		res, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "create_thread", Arguments: map[string]any{
+			"session_id": sessions[tt.session], "file_path": tt.file, "body": "hm",
+			"anchor": map[string]any{"type": "line", "start_line": 1, "end_line": 1},
+		}})
+		if err != nil {
+			t.Fatalf("%s in %s session: %v", tt.file, tt.session, err)
+		}
+		if res.IsError != tt.wantErr {
+			t.Errorf("%s in %s session: IsError = %v, want %v", tt.file, tt.session, res.IsError, tt.wantErr)
+		}
 	}
 }

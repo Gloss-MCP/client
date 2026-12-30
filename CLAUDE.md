@@ -78,12 +78,22 @@ Project-specific overrides and additions:
 - **Content comes from a `source.Source` (`internal/source/`).** A source
   puts a repository's files in a directory on disk and reports settled
   changes; `source.Local` (the `gloss .` directory, watched with fsnotify)
-  is the only one so far. The server and MCP handler get a
-  `source.Workspace` (repository row + root directory) and must list and
-  locate files through it. `delta.Remapper` re-anchors threads when told a
+  is the only one so far. The server and MCP handler get
+  `source.Workspaces`, the repositories being served, and must list and
+  locate files through a `source.Workspace` (repository row + root
+  directory). `delta.Remapper` re-anchors threads when told a
   path changed and does not know what noticed. A new adapter produces a
   directory; do not abstract file reads, because remapping runs `git diff`
   in the root, media is streamed with Range, and ignore rules walk the tree.
+- **One process can serve several repositories (`internal/server/repo.go`).**
+  With exactly one, its files are at the root (`/files/…`, `/raw/…`); with
+  several, `/` lists them and each lives under `/r/{repoID}/…`, which also
+  works for a lone repository. In templates, prefix a repository's links with
+  `.BaseURL`; plugins get it as `File.BaseURL`. Session URLs (`/s/{id}`) and
+  the MCP tools name no repository: resolve it from the session's `RepoID`,
+  and expect that repository not to be served any more. Nothing in
+  `cmd/gloss` serves several yet; that arrives with the GitHub adapter
+  (`--adapter=github`, `file` being the default).
 - **Harness detection lives in `internal/harness/`.** At boot (after the
   listener is bound, so the port is real) `main.go` prints, to **stderr**,
   connect instructions for each installed agent harness (Claude Code,

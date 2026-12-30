@@ -7,7 +7,6 @@ package mcp
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,8 +17,8 @@ import (
 
 // Config configures the MCP handler.
 type Config struct {
-	Store     *store.Store
-	Workspace source.Workspace // the content being served
+	Store      *store.Store
+	Workspaces source.Workspaces // the repositories being served
 }
 
 // NewHandler builds and registers all Gloss MCP tools, then returns an
@@ -73,13 +72,4 @@ func toolErr(err error) (*mcp.CallToolResult, any, error) {
 	res := &mcp.CallToolResult{}
 	res.SetError(err)
 	return res, nil, nil
-}
-
-// listTrackedFiles returns the sorted tracked-file slice for the workspace.
-func listTrackedFiles(cfg Config) ([]string, error) {
-	paths, err := cfg.Workspace.Files()
-	if err != nil {
-		return nil, fmt.Errorf("mcp: list files: %w", err)
-	}
-	return paths, nil
 }

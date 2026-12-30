@@ -37,6 +37,21 @@ type Workspace struct {
 	Root string // absolute path
 }
 
+// Workspaces is the set of repositories a running gloss serves.
+type Workspaces []Workspace
+
+// Get returns the workspace of the repository with the given ID. ok is
+// false when it is not being served, which can happen for a repository
+// that is still in the store from an earlier run.
+func (ws Workspaces) Get(repoID string) (w Workspace, ok bool) {
+	for _, w := range ws {
+		if w.Repo.ID == repoID {
+			return w, true
+		}
+	}
+	return Workspace{}, false
+}
+
 // Files returns the sorted, slash-separated relative paths of the tracked
 // files: the only files that may be shown or annotated.
 func (w Workspace) Files() ([]string, error) {

@@ -13,7 +13,7 @@ import (
 func registerRepoTools(srv *mcp.Server, cfg Config) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "list_repos",
-		Description: "List all repositories. In local mode there is always exactly one.",
+		Description: "List the repositories under review.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 		return handleListRepos(ctx, cfg)
 	})

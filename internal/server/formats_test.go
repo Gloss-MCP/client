@@ -50,8 +50,8 @@ func corpusServer(t *testing.T) (ts *httptest.Server, srv *Server, sessionID str
 		t.Fatal(err)
 	}
 	srv = New(Config{
-		Workspace: source.Workspace{Repo: repo, Root: root},
-		Registry:  plugins.NewDefaultRegistry(), Store: st, Author: testAuthor,
+		Workspaces: source.Workspaces{{Repo: repo, Root: root}},
+		Registry:   plugins.NewDefaultRegistry(), Store: st, Author: testAuthor,
 	})
 	sess, err := st.CreateSession(ctx, repo.ID, "review", "", testAuthor)
 	if err != nil {

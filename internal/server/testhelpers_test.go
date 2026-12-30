@@ -26,9 +26,9 @@ func createTestThread(t *testing.T, srv *Server, root, sessionID, path string, s
 	sum := sha256.Sum256(content)
 	hash := hex.EncodeToString(sum[:])
 
-	snap, err := srv.cfg.Store.FindFileSnapshot(ctx, srv.cfg.Workspace.Repo.ID, path, hash)
+	snap, err := srv.cfg.Store.FindFileSnapshot(ctx, srv.cfg.Workspaces[0].Repo.ID, path, hash)
 	if err != nil {
-		snap, err = srv.cfg.Store.CreateFileSnapshot(ctx, srv.cfg.Workspace.Repo.ID, path, hash, "")
+		snap, err = srv.cfg.Store.CreateFileSnapshot(ctx, srv.cfg.Workspaces[0].Repo.ID, path, hash, "")
 		if err != nil {
 			t.Fatalf("CreateFileSnapshot: %v", err)
 		}
