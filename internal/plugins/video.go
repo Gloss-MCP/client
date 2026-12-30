@@ -37,7 +37,7 @@ func (Video) Render(f File) ([]View, error) {
 		return []View{{HTML: tooLargeNote(f.size())}}, nil
 	}
 	var buf bytes.Buffer
-	if err := videoTemplate.Execute(&buf, struct{ Src string }{rawURL(f.Path)}); err != nil {
+	if err := videoTemplate.Execute(&buf, struct{ Src string }{rawURL(f)}); err != nil {
 		return nil, fmt.Errorf("plugins: render video %s: %w", f.Path, err)
 	}
 	return []View{{HTML: template.HTML(buf.String()), Surface: SurfaceRegionTime}}, nil

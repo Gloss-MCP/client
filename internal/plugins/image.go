@@ -41,16 +41,16 @@ func (Image) Render(f File) ([]View, error) {
 		return []View{{HTML: tooLargeNote(f.size())}}, nil
 	}
 	var buf bytes.Buffer
-	err := imageTemplate.Execute(&buf, struct{ Src, Alt string }{rawURL(f.Path), f.Path})
+	err := imageTemplate.Execute(&buf, struct{ Src, Alt string }{rawURL(f), f.Path})
 	if err != nil {
 		return nil, fmt.Errorf("plugins: render image %s: %w", f.Path, err)
 	}
 	return []View{{HTML: template.HTML(buf.String()), Surface: SurfaceRegion}}, nil
 }
 
-// rawURL is the /raw URL for a repo-relative, slash-separated path.
-func rawURL(p string) string {
-	return (&url.URL{Path: "/raw/" + p}).EscapedPath()
+// rawURL is the URL of the /raw route serving f.
+func rawURL(f File) string {
+	return (&url.URL{Path: f.BaseURL + "/raw/" + f.Path}).EscapedPath()
 }
 
 // tooLargeNote is the placeholder for media above MaxMediaBytes: no
