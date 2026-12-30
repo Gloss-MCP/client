@@ -12,6 +12,7 @@ type File struct {
 	Path    string // relative to the repository root, slash-separated
 	Content []byte // empty for Streamed plugins, which don't need the bytes
 	Size    int64  // file size in bytes; set by the server, defaults to len(Content)
+	BaseURL string // prefix of the repository's routes, e.g. "/r/{id}"; "" when they are at the root
 }
 
 // size returns the file's size in bytes.
